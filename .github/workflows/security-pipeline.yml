@@ -1,0 +1,63 @@
+name: Security CI Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+jobs:
+  build-and-security-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Check out code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Set up Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # 3. Install dependencies
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install bandit semgrep pip-audit pytest
+
+      # 4. Build / test app (simple example)
+      - name: Run tests
+        run: |
+          if [ -d tests ]; then pytest || true; fi
+
+      # 5. SAST #1 – Bandit
+      - name: Run Bandit (SAST)
+        run: |
+          bandit -r . -f json -o bandit-report.json || true
+
+      # 6. SAST #2 – Semgrep
+      - name: Run Semgrep (SAST)
+        run: |
+          semgrep --config auto --json -o semgrep-report.json || true
+
+      # 7. SCA – pip-audit
+      - name: Run pip-audit (SCA)
+        run: |
+          if [ -f requirements.txt ]; then
+            pip-audit -r requirements.txt -f json -o pip-audit-report.json || true
+          else
+            echo "requirements.txt not found, skipping SCA"
+          fi
+
+      # 8. Upload reports as CI artifacts
+      - name: Upload security reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            bandit-report.json
+            semgrep-report.json
+            pip-audit-report.json
+          if-no-files-found: ignore
